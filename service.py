@@ -36,7 +36,8 @@ def _clean_items(items: list[dict]) -> list[dict]:
         label = "" if label is None or (isinstance(label, float) and math.isnan(label)) else str(label).strip()
         if v is None and not label:
             continue
-        out.append({"std_key": it["std_key"], "label_original": label, "value": v})
+        extra = {k: it[k] for k in ("page", "method", "ocr_conf", "note") if it.get(k) not in (None, "")}
+        out.append({"std_key": it["std_key"], "label_original": label, "value": v, **extra})
     return out
 
 

@@ -163,11 +163,13 @@ def validate(stmt: dict, kind: str, siblings: list[dict] | None = None, today: d
             out.append(issue("warning", "IS005", "Operating profit is larger than revenue - check units/signs."))
     if st_type == "cashflow":
         if both("cfo", "cfi", "cff", "net_change_cash"):
-            calc = v["cfo"] + v["cfi"] + v["cff"] + v.get("fx_effect", 0.0)
-            if not close(calc, v["net_change_cash"]):
+            before_fx = v["cfo"] + v["cfi"] + v["cff"]
+            with_fx = before_fx + v.get("fx_effect", 0.0)
+            # filings differ: the net-change line is either before or after the exchange-rate effect
+            if not (close(before_fx, v["net_change_cash"]) or close(with_fx, v["net_change_cash"])):
                 hint = "" if "fx_effect" in v else " If the filing has an exchange-rate effect line, enter it."
                 out.append(issue("error", "CF001", "Operating + investing + financing cash flows"
-                                 f" ({calc:,.0f}) do not equal the net change in cash ({v['net_change_cash']:,.0f})." + hint))
+                                 f" ({before_fx:,.0f}) do not equal the net change in cash ({v['net_change_cash']:,.0f})." + hint))
 
     # ---- cross-statement (only when the sibling statements exist)
     for sib in siblings or []:
