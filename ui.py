@@ -4,7 +4,6 @@ from __future__ import annotations
 import hmac
 import logging
 import os
-import tempfile
 from datetime import date
 
 import pandas as pd
@@ -121,90 +120,6 @@ def _editor(kind: str, stype: str, existing: list[dict], key: str) -> list[dict]
     return [{"std_key": r["_key"], "label_original": r["Original label in document"], "value": r["Value"],
              **{k: ex[r["_key"]][k] for k in extras if r["_key"] in ex and k in ex[r["_key"]]}}
             for _, r in edited.iterrows()]
-
-
-def _ocr_cache_dir() -> str:
-    return os.environ.get("DATACENTER_OCR_CACHE", os.path.join(tempfile.gettempdir(), "dc_ocr_cache"))
-
-
-def _extraction_panel(svc, sym: str, kind: str, doc: dict):
-    """Run OCR/table extraction on a stored PDF and save the *drafts* for review. Nothing is verified here."""
-    from .extract.ocr import tools_available
-    from .extract.statements import extract_statements
-    with st.expander("🔎 Extract statements from this document (OCR)"):
-        tools = tools_available()
-        if not all(tools.values()):
-            st.info("OCR needs system packages. Add `poppler-utils` and `tesseract-ocr` (and `tesseract-ocr-ara` for "
-                    "Arabic) to `packages.txt` in the GitHub repo.")
-            return
-        if not doc["filename"].lower().endswith(".pdf"):
-            st.info("Automatic extraction currently supports PDF files. Enter Excel figures manually below.")
-            return
-        key = f"dc_ext_{doc['id']}"
-        st.caption("Reads every page (about 3-5 minutes for a 50-page scan). Results are drafts that need review.")
-        if st.button("Run extraction", key=f"dc_runext_{doc['id']}"):
-            bar = st.progress(0.0, text="Starting")
-            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
-                f.write(svc.document_bytes(doc))
-                path = f.name
-            try:
-                st.session_state[key] = extract_statements(path, cache_dir=_ocr_cache_dir(),
-                                                           progress=lambda x, m: bar.progress(min(float(x), 1.0), text=m))
-            except Exception as e:
-                log.exception("extraction failed")
-                st.error(f"Extraction failed: {type(e).__name__}: {e}")
-                return
-            finally:
-                os.unlink(path)
-            bar.empty()
-        res = st.session_state.get(key)
-        if res is None:
-            return
-        for w in res.warnings:
-            st.warning(w)
-        st.write(f"Statements found on pages: {res.page_map} · reporting period: "
-                 + (f"{res.period['start']} → {res.period['end']} ({res.period['days']} days)" if res.period else "not detected"))
-        bad = [c for c in res.checks if not c["ok"]]
-        if res.checks:
-            (st.error if bad else st.success)(f"Balance-sheet footing: {len(res.checks) - len(bad)}/{len(res.checks)} subtotal checks pass."
-                                              + (" Re-read the failing lines against the PDF." if bad else ""))
-        cur = [d for d in res.drafts if d["current"]]
-        for d in cur:
-            st.markdown(f"**{STMT_TYPES[d['stmt_type']]}** · page {d['page']} · period end {d['period_end']} · "
-                        f"basis detected: {d.get('consolidation') or 'unknown'}")
-            st.dataframe(pd.DataFrame([{"Line item": FIELD_BY_KEY[i["std_key"]].label, "Value": i["value"],
-                                        "Original label": i["label_original"], "Page": i.get("page"),
-                                        "How": i.get("method"), "OCR conf.": i.get("ocr_conf"), "Note": i.get("note", "")}
-                                       for i in d["items"]]), hide_index=True,
-                         column_config={"Value": st.column_config.NumberColumn(format="%.2f")})
-            for i in d["items"]:
-                if i.get("note"):
-                    st.caption(f"ℹ️ {FIELD_BY_KEY[i['std_key']].label}: {i['note']}")
-            if res.unmapped.get(d["stmt_type"]):
-                with st.expander(f"Rows not mapped to a standard item ({len(res.unmapped[d['stmt_type']])})"):
-                    st.dataframe(pd.DataFrame([{"Page": p, "Label": l, "Values": str(v)} for p, l, v in res.unmapped[d["stmt_type"]]]),
-                                 hide_index=True)
-        if not cur:
-            return
-        basis_default = next((d["consolidation"] for d in cur if d.get("consolidation")), "consolidated")
-        basis = st.selectbox("Basis of these statements", list(CONSOLIDATION), format_func=CONSOLIDATION.get,
-                             index=list(CONSOLIDATION).index(basis_default), key=f"dc_exbasis_{doc['id']}")
-        if st.button("💾 Save extracted drafts for review", key=f"dc_exsave_{doc['id']}"):
-            for d in cur:
-                if not d["period_end"] or not d["period_type"]:
-                    st.error(f"{STMT_TYPES[d['stmt_type']]}: period end/type not detected - enter this statement manually.")
-                    continue
-                try:
-                    r = svc.save_statement(ticker=sym, kind=kind, stmt_type=d["stmt_type"], period_type=d["period_type"],
-                                           period_end=d["period_end"], period_start=d["period_start"], consolidation=basis,
-                                           currency=d["currency"], unit=d["unit"], items=d["items"], source_doc_id=doc["id"],
-                                           entered_by="OCR extraction", origin="extracted:ocr")
-                    st.write(f"{STMT_TYPES[d['stmt_type']]}: {r.outcome}")
-                    _show_issues(r.issues)
-                except Exception as e:
-                    log.exception("saving extracted draft failed")
-                    st.error(f"Could not save {d['stmt_type']}: {type(e).__name__}: {e}")
-            _bump()
 
 
 def _doc_label(d: dict) -> str:
@@ -343,8 +258,6 @@ def render_data_center(sym: str, name: str, is_bank: bool):
             else:
                 doc = docmap[st.selectbox("Source document", [d["id"] for d in docs],
                                           format_func=lambda i: _doc_label(docmap[i]), key=f"dc_doc_{sym}")]
-                if doc["filename"].lower().endswith(".pdf"):
-                    _extraction_panel(svc, sym, kind, doc)
                 c1, c2, c3 = st.columns(3)
                 stype = c1.selectbox("Statement", list(STMT_TYPES), format_func=STMT_TYPES.get, key=f"dc_st_{sym}")
                 ptype = c2.selectbox("Period", list(PERIOD_TYPES), format_func=PERIOD_TYPES.get, key=f"dc_pt_{sym}")
@@ -406,10 +319,7 @@ def render_data_center(sym: str, name: str, is_bank: bool):
                            f"{s.get('period_start') or '—'} → {s['period_end']}. Edit values to correct them; "
                            "a verified statement becomes a new version.")
                 items = _editor(kind, s["stmt_type"], s["items"], f"dc_rev_ed_{sym}_{s['id']}_{s['version']}")
-                for it in s["items"]:
-                    if it.get("note") or it.get("method") in ("rule", "narrative"):
-                        st.caption(f"ℹ️ {FIELD_BY_KEY[it['std_key']].label} ({it.get('method', 'manual')}, p.{it.get('page', '?')}): "
-                                   f"{it.get('note', '')}")
+
                 b1, b2 = st.columns(2)
                 if b1.button("💾 Save corrections", key=f"dc_rsave_{s['id']}"):
                     try:
