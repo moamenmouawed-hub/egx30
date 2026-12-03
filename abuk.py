@@ -51,8 +51,8 @@ CONSTANTS = {'days': 365.0,
  'open_fixed': 3002.888,
  'open_assoc': 5250.041,
  'open_other': 69.312,
- 'open_payables': 3859.298,
- 'open_divpay': 2500.0,
+ 'open_payables': 3188.479,
+ 'open_divpay': 3170.819171,
  'open_taxpay': 1579.514,
  'open_provisions': 1424.526,
  'open_equity': 23241.84,
@@ -71,7 +71,8 @@ CONSTANTS = {'days': 365.0,
  'g_base': 0.08,
  'g_bull': 0.09}
 
-SOURCES = {'days': '',
+SOURCES = {
+ 'days': '',
  'cap_prilled': 'Abu Qir website / sustainability report: Abu Qir 1 urea plant 1,550 t/day.',
  'cap_granular': '1,750 t/day design + ~100 t/day uplift announced in 2026 (Egypt Oil & Gas). Company calls '
                  '~1,925 t/day in older reports.',
@@ -132,10 +133,8 @@ SOURCES = {'days': '',
  'open_assoc': 'Same statement. Reclassified from FVOCI equity investments in the restatement (30 Jun 2025 '
                'total assets restated to 34.3bn from 42.2bn).',
  'open_other': 'Investment property + related-party receivable.',
- 'open_payables': 'Trade 281.5 + related parties 1,578.5 + customer advances 229.4 + creditors 4,269.8, less '
-                  'estimated dividends payable.',
- 'open_divpay': 'My estimate: creditors rose from 1.7bn (Jun 2025) to 4.3bn (Dec 2025). Replace with the '
-                'figure from note 29.',
+ 'open_payables': 'From the 31-Dec-2025 filing: trade 281.5 + due to related parties 1,578.5 + customer advances 229.4 + creditors excl. dividends payable (4,269.8 - 3,170.8) = 3,188.5. Workbook value was 3,859.3.',
+ 'open_divpay': "Filing 31-Dec-2025, Note 29 'Dividend payables' EGP 3,170,819,171 (replaces the workbook estimate of 2,500; valuation unaffected - see tests).",
  'open_taxpay': 'Held constant (cash tax assumed equal to expense).',
  'open_provisions': '585.4 + 671.3 + 78.7 + 89.1; deducted in the equity bridge.',
  'open_equity': 'Same statement.',
