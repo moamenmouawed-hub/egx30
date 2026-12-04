@@ -1,5 +1,0 @@
-.streamlit/secrets.toml
-.datacenter_local/
-statements/
-__pycache__/
-*.pyc
