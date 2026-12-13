@@ -1,8 +1,0 @@
-# secrets - never commit
-.streamlit/secrets.toml
-
-# runtime data
-.datacenter_local/
-__pycache__/
-*.pyc
-.pytest_cache/
